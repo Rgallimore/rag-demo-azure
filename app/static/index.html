@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RAG Chatbot</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+      height: 100dvh;
+      display: flex;
+      overflow: hidden;
+    }
+
+    /* ── Sidebar ── */
+    .sidebar {
+      width: 280px;
+      flex-shrink: 0;
+      background: #1e293b;
+      border-right: 1px solid #334155;
+      display: flex;
+      flex-direction: column;
+      padding: 20px 16px;
+      gap: 16px;
+    }
+
+    .sidebar h1 {
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: #f1f5f9;
+      letter-spacing: -0.02em;
+    }
+
+    .sidebar h1 span { color: #3b82f6; }
+
+    /* Upload area */
+    .upload-zone {
+      border: 2px dashed #334155;
+      border-radius: 10px;
+      padding: 20px 12px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+      flex-shrink: 0;
+    }
+
+    .upload-zone:hover, .upload-zone.drag-over {
+      border-color: #3b82f6;
+      background: rgba(59,130,246,0.06);
+    }
+
+    .upload-zone svg { color: #64748b; margin-bottom: 8px; }
+    .upload-zone p { font-size: 0.8rem; color: #94a3b8; line-height: 1.4; }
+    .upload-zone p strong { color: #cbd5e1; }
+    .upload-zone input { display: none; }
+
+    /* Progress bar */
+    .progress-bar {
+      height: 4px;
+      background: #334155;
+      border-radius: 2px;
+      overflow: hidden;
+      display: none;
+    }
+    .progress-bar.active { display: block; }
+    .progress-fill {
+      height: 100%;
+      background: #3b82f6;
+      width: 0%;
+      transition: width 0.3s;
+      animation: pulse-progress 1s ease-in-out infinite;
+    }
+    @keyframes pulse-progress {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.6; }
+    }
+
+    /* Document list */
+    .doc-section { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+    .doc-section-title { font-size: 0.7rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: #64748b; margin-bottom: 4px; }
+
+    .doc-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: #0f172a;
+      border: 1px solid #1e293b;
+      font-size: 0.8rem;
+      color: #cbd5e1;
+    }
+
+    .doc-item svg { flex-shrink: 0; color: #3b82f6; }
+    .doc-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .doc-delete {
+      flex-shrink: 0;
+      background: none;
+      border: none;
+      color: #475569;
+      cursor: pointer;
+      padding: 2px;
+      border-radius: 4px;
+      display: flex;
+      transition: color 0.15s;
+    }
+    .doc-delete:hover { color: #ef4444; }
+
+    .doc-empty { font-size: 0.8rem; color: #475569; text-align: center; padding: 16px 0; }
+
+    /* ── Main chat ── */
+    .chat-area {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .chat-header {
+      padding: 16px 24px;
+      border-bottom: 1px solid #1e293b;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: #0f172a;
+    }
+    .chat-header h2 { font-size: 0.95rem; font-weight: 600; color: #f1f5f9; }
+    .status-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: #22c55e;
+      box-shadow: 0 0 6px #22c55e;
+      flex-shrink: 0;
+    }
+
+    /* Messages */
+    .messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .empty-state {
+      margin: auto;
+      text-align: center;
+      color: #475569;
+    }
+    .empty-state svg { color: #334155; margin-bottom: 16px; }
+    .empty-state h3 { font-size: 1rem; color: #64748b; margin-bottom: 6px; }
+    .empty-state p { font-size: 0.85rem; }
+
+    .message { display: flex; gap: 10px; max-width: 800px; }
+    .message.user { flex-direction: row-reverse; align-self: flex-end; }
+    .message.assistant { align-self: flex-start; }
+
+    .avatar {
+      width: 32px; height: 32px;
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 0.75rem; font-weight: 700;
+      flex-shrink: 0;
+    }
+    .message.user .avatar { background: #3b82f6; color: #fff; }
+    .message.assistant .avatar { background: #1e293b; color: #94a3b8; border: 1px solid #334155; }
+
+    .bubble {
+      padding: 10px 14px;
+      border-radius: 12px;
+      font-size: 0.875rem;
+      line-height: 1.6;
+      max-width: 680px;
+      word-break: break-word;
+      white-space: pre-wrap;
+    }
+    .message.user .bubble { background: #1d4ed8; color: #fff; border-bottom-right-radius: 3px; }
+    .message.assistant .bubble {
+      background: #1e293b;
+      color: #e2e8f0;
+      border: 1px solid #334155;
+      border-bottom-left-radius: 3px;
+    }
+
+    .cursor::after {
+      content: "▋";
+      animation: blink 0.7s step-end infinite;
+    }
+    @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+
+    .error-bubble { background: rgba(239,68,68,0.1); border-color: rgba(239,68,68,0.3); color: #fca5a5; }
+
+    /* Input */
+    .input-area {
+      padding: 16px 24px;
+      border-top: 1px solid #1e293b;
+      background: #0f172a;
+      display: flex;
+      gap: 10px;
+      align-items: flex-end;
+    }
+
+    textarea {
+      flex: 1;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      color: #e2e8f0;
+      font-family: inherit;
+      font-size: 0.9rem;
+      padding: 10px 14px;
+      resize: none;
+      min-height: 44px;
+      max-height: 160px;
+      line-height: 1.5;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    textarea:focus { border-color: #3b82f6; }
+    textarea::placeholder { color: #475569; }
+
+    #send-btn {
+      background: #3b82f6;
+      border: none;
+      border-radius: 10px;
+      color: #fff;
+      cursor: pointer;
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.875rem;
+      font-weight: 600;
+      transition: background 0.15s;
+      flex-shrink: 0;
+      height: 44px;
+    }
+    #send-btn:hover:not(:disabled) { background: #2563eb; }
+    #send-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .input-hint { font-size: 0.7rem; color: #334155; margin-top: 6px; text-align: right; }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      z-index: 1000;
+      transform: translateY(80px);
+      opacity: 0;
+      transition: all 0.25s;
+    }
+    .toast.show { transform: translateY(0); opacity: 1; }
+    .toast.success { background: #166534; color: #bbf7d0; border: 1px solid #15803d; }
+    .toast.error { background: #7f1d1d; color: #fca5a5; border: 1px solid #b91c1c; }
+
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+  </style>
+</head>
+<body>
+
+<!-- Sidebar -->
+<aside class="sidebar">
+  <h1>RAG <span>Chatbot</span></h1>
+
+  <div class="upload-zone" id="upload-zone">
+    <input type="file" id="file-input" accept=".pdf" />
+    <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+      <polyline points="17 8 12 3 7 8"/>
+      <line x1="12" y1="3" x2="12" y2="15"/>
+    </svg>
+    <p><strong>Upload a PDF</strong><br/>drag & drop or click to browse</p>
+  </div>
+
+  <div class="progress-bar" id="progress-bar">
+    <div class="progress-fill" id="progress-fill"></div>
+  </div>
+
+  <div class="doc-section">
+    <div class="doc-section-title">Uploaded Documents</div>
+    <div id="doc-list"></div>
+  </div>
+</aside>
+
+<!-- Chat -->
+<section class="chat-area">
+  <header class="chat-header">
+    <div class="status-dot"></div>
+    <h2>Ask questions about your documents</h2>
+  </header>
+
+  <div class="messages" id="messages">
+    <div class="empty-state" id="empty-state">
+      <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+      </svg>
+      <h3>No conversation yet</h3>
+      <p>Upload a PDF and start asking questions.</p>
+    </div>
+  </div>
+
+  <div class="input-area">
+    <textarea id="query" placeholder="Ask a question about your documents…" rows="1"></textarea>
+    <button id="send-btn" disabled>
+      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
+      </svg>
+      Send
+    </button>
+  </div>
+  <div class="input-hint">Ctrl + Enter to send</div>
+</section>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  const messagesEl = document.getElementById('messages');
+  const emptyState = document.getElementById('empty-state');
+  const queryEl = document.getElementById('query');
+  const sendBtn = document.getElementById('send-btn');
+  const docList = document.getElementById('doc-list');
+  const uploadZone = document.getElementById('upload-zone');
+  const fileInput = document.getElementById('file-input');
+  const progressBar = document.getElementById('progress-bar');
+  const progressFill = document.getElementById('progress-fill');
+  const toast = document.getElementById('toast');
+
+  let history = [];
+  let isStreaming = false;
+
+  // ── Toast ──
+  function showToast(msg, type = 'success') {
+    toast.textContent = msg;
+    toast.className = `toast ${type} show`;
+    setTimeout(() => { toast.classList.remove('show'); }, 3000);
+  }
+
+  // ── Documents ──
+  async function loadDocuments() {
+    try {
+      const res = await fetch('/documents');
+      const data = await res.json();
+      renderDocList(data.documents);
+    } catch { renderDocList([]); }
+  }
+
+  function renderDocList(docs) {
+    if (!docs.length) {
+      docList.innerHTML = '<div class="doc-empty">No documents yet</div>';
+      return;
+    }
+    docList.innerHTML = docs.map(name => `
+      <div class="doc-item">
+        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+          <polyline points="14 2 14 8 20 8"/>
+        </svg>
+        <span class="doc-name" title="${escHtml(name)}">${escHtml(name)}</span>
+        <button class="doc-delete" onclick="deleteDoc('${escHtml(name)}')" title="Remove">
+          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+            <path d="M10 11v6"/><path d="M14 11v6"/>
+          </svg>
+        </button>
+      </div>
+    `).join('');
+  }
+
+  async function deleteDoc(filename) {
+    if (!confirm(`Remove "${filename}" from the index?`)) return;
+    await fetch(`/documents/${encodeURIComponent(filename)}`, { method: 'DELETE' });
+    showToast('Document removed.');
+    loadDocuments();
+  }
+
+  // ── Upload ──
+  uploadZone.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', () => { if (fileInput.files[0]) uploadFile(fileInput.files[0]); });
+
+  uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('drag-over'); });
+  uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag-over'));
+  uploadZone.addEventListener('drop', e => {
+    e.preventDefault();
+    uploadZone.classList.remove('drag-over');
+    const file = e.dataTransfer.files[0];
+    if (file && file.name.endsWith('.pdf')) uploadFile(file);
+    else showToast('Please drop a PDF file.', 'error');
+  });
+
+  async function uploadFile(file) {
+    progressBar.classList.add('active');
+    progressFill.style.width = '30%';
+
+    const form = new FormData();
+    form.append('file', file);
+
+    try {
+      progressFill.style.width = '70%';
+      const res = await fetch('/upload', { method: 'POST', body: form });
+      progressFill.style.width = '100%';
+
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.detail || 'Upload failed');
+      }
+
+      const data = await res.json();
+      showToast(`✓ "${data.filename}" ingested — ${data.chunks} chunks across ${data.pages} pages.`);
+      loadDocuments();
+      fileInput.value = '';
+      updateSendBtn();
+    } catch (e) {
+      showToast(e.message, 'error');
+    } finally {
+      setTimeout(() => {
+        progressBar.classList.remove('active');
+        progressFill.style.width = '0%';
+      }, 600);
+    }
+  }
+
+  // ── Chat ──
+  function escHtml(str) {
+    return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  function addMessage(role, text, streaming = false) {
+    emptyState.style.display = 'none';
+
+    const wrap = document.createElement('div');
+    wrap.className = `message ${role}`;
+
+    const av = document.createElement('div');
+    av.className = 'avatar';
+    av.textContent = role === 'user' ? 'You' : 'AI';
+
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble' + (streaming ? ' cursor' : '');
+    bubble.textContent = text;
+
+    wrap.appendChild(av);
+    wrap.appendChild(bubble);
+    messagesEl.appendChild(wrap);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+
+    return bubble;
+  }
+
+  function updateSendBtn() {
+    sendBtn.disabled = isStreaming || !queryEl.value.trim();
+  }
+
+  queryEl.addEventListener('input', () => {
+    queryEl.style.height = 'auto';
+    queryEl.style.height = Math.min(queryEl.scrollHeight, 160) + 'px';
+    updateSendBtn();
+  });
+
+  queryEl.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !sendBtn.disabled) {
+      e.preventDefault();
+      sendMessage();
+    }
+  });
+
+  sendBtn.addEventListener('click', sendMessage);
+
+  async function sendMessage() {
+    const query = queryEl.value.trim();
+    if (!query || isStreaming) return;
+
+    isStreaming = true;
+    updateSendBtn();
+    queryEl.value = '';
+    queryEl.style.height = 'auto';
+
+    addMessage('user', query);
+    history.push({ role: 'user', content: query });
+
+    const bubble = addMessage('assistant', '', true);
+
+    try {
+      const res = await fetch('/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages: history, query }),
+      });
+
+      if (!res.ok) throw new Error('Chat request failed');
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let fullText = '';
+      let buffer = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop();
+
+        for (const line of lines) {
+          if (!line.startsWith('data: ')) continue;
+          const payload = line.slice(6).trim();
+          if (payload === '[DONE]') break;
+
+          const parsed = JSON.parse(payload);
+          if (parsed.error) throw new Error(parsed.error);
+          if (parsed.token) {
+            fullText += parsed.token;
+            bubble.textContent = fullText;
+            messagesEl.scrollTop = messagesEl.scrollHeight;
+          }
+        }
+      }
+
+      bubble.classList.remove('cursor');
+      history.push({ role: 'assistant', content: fullText });
+
+    } catch (e) {
+      bubble.classList.remove('cursor');
+      bubble.classList.add('error-bubble');
+      bubble.textContent = `Error: ${e.message}`;
+    } finally {
+      isStreaming = false;
+      updateSendBtn();
+    }
+  }
+
+  loadDocuments();
+</script>
+</body>
+</html>
