@@ -1,51 +1,44 @@
 """
-ingest.py — PDF parsing, chunking, embedding, and Azure AI Search indexing pipeline.
+ingest.py — Source-agnostic ingestion pipeline + one public function per source type.
 
-End-to-end flow for a single PDF upload
-────────────────────────────────────────
-1.  Parse    — pypdf extracts plain text from every page of the PDF.
-2.  Chunk    — each page's text is split into overlapping character windows.
-3.  Embed    — text-embedding-ada-002 converts each chunk into a 1536-dim vector.
-4.  Index    — the chunk text + vector + metadata are upserted into Azure AI Search.
+Architecture
+────────────
+All source types share the same core pipeline:
+    1. Extract  — source-specific extractor produces list[SourcePage]
+    2. Chunk    — each page split into overlapping character windows
+    3. Embed    — text-embedding-ada-002 converts chunks to 1536-dim vectors
+    4. Index    — chunks upserted into Azure AI Search
 
-Why overlapping chunks?
-───────────────────────
-A fixed-size sliding window with overlap ensures that sentences or paragraphs
-that happen to fall on a chunk boundary are still represented fully in at least
-one chunk. Without overlap, a sentence split across two chunks might produce
-two weak partial matches instead of one strong one.
+The source-specific logic lives entirely in app/extractors/. Once a list of
+SourcePage objects exists, _ingest_core() handles the rest identically for
+every source type.
 
-    Default: chunk_size=1500 characters, overlap=300 characters.
-    A 1500-char chunk is roughly 300–400 tokens, well within the 8192-token
-    limit of text-embedding-ada-002 and small enough to stay focused.
-
-Why MD5 for document IDs?
-─────────────────────────
-Azure AI Search requires a unique string key per document. Using a deterministic
-hash of (filename, page_number, chunk_index) means re-uploading the same PDF
-will overwrite existing chunks rather than creating duplicates.
+Public API (called by main.py)
+──────────────────────────────
+    ingest_file(file_bytes, filename)                    → PDF, DOCX, PPTX, XLSX, TXT, images
+    ingest_url(url)                                      → web page
+    ingest_database(connection_string, query, label)     → SQL query results
+    ingest_blob(container, blob_path)                    → Azure Blob Storage
+    ingest_sharepoint(site_url, file_path)               → SharePoint / OneDrive
+    list_documents()                                     → list ingested sources
+    delete_document(source)                              → remove a source from the index
 """
 
 import hashlib
-import io
 
 from azure.core.credentials import AzureKeyCredential
 from azure.search.documents import SearchClient
 from openai import AzureOpenAI
-from pypdf import PdfReader
 
 from .config import settings
+from .extractors import SourcePage, dispatch_bytes
 from .search_index import ensure_index
 
 
 # ── Internal helpers ──────────────────────────────────────────────────────────
 
 def _openai() -> AzureOpenAI:
-    """Return a configured Azure OpenAI client.
-
-    A new client is created per call rather than module-level so that settings
-    changes (e.g. during testing) are always picked up without restarting.
-    """
+    """Return a configured Azure OpenAI client."""
     return AzureOpenAI(
         azure_endpoint=settings.azure_openai_endpoint,
         api_key=settings.azure_openai_api_key,
@@ -54,11 +47,7 @@ def _openai() -> AzureOpenAI:
 
 
 def _search() -> SearchClient:
-    """Return a SearchClient pointed at the configured index.
-
-    SearchClient is the data-plane client (upload/search/delete documents).
-    Index schema management uses SearchIndexClient from search_index.py.
-    """
+    """Return a SearchClient pointed at the configured index (data plane)."""
     return SearchClient(
         settings.azure_search_endpoint,
         settings.search_index_name,
@@ -69,42 +58,20 @@ def _search() -> SearchClient:
 def _chunk(text: str, size: int = 1500, overlap: int = 300) -> list[str]:
     """Split text into overlapping character windows.
 
-    Args:
-        text:    The full text to split.
-        size:    Maximum character length of each chunk.
-        overlap: Number of characters shared between consecutive chunks.
-                 Must be less than size, otherwise the window never advances.
-
-    Returns:
-        List of non-empty string chunks in document order.
-
-    Example (size=10, overlap=3):
-        "Hello world foo" → ["Hello worl", "orld foo"]
-        Each chunk starts at: 0, 7, 14, ...  (step = size - overlap = 7)
+    Overlap ensures sentences that fall on a chunk boundary are fully
+    represented in at least one chunk. step = size - overlap.
     """
     chunks, start = [], 0
     while start < len(text):
         chunk = text[start : start + size]
-        if chunk.strip():  # skip chunks that are only whitespace
+        if chunk.strip():
             chunks.append(chunk)
         start += size - overlap
     return chunks
 
 
 def _embed(client: AzureOpenAI, texts: list[str]) -> list[list[float]]:
-    """Convert a batch of text strings into embedding vectors.
-
-    Sends all texts in a single API call to minimise round trips.
-    The Azure OpenAI embeddings endpoint accepts up to 2048 inputs per call,
-    but we keep batches well below that (limited by chunking logic).
-
-    Args:
-        client: An authenticated AzureOpenAI client.
-        texts:  Strings to embed. Must be non-empty.
-
-    Returns:
-        List of 1536-dimensional float vectors, in the same order as `texts`.
-    """
+    """Convert a batch of strings to embedding vectors in one API call."""
     resp = client.embeddings.create(
         model=settings.embedding_deployment,
         input=texts,
@@ -112,133 +79,264 @@ def _embed(client: AzureOpenAI, texts: list[str]) -> list[list[float]]:
     return [item.embedding for item in resp.data]
 
 
-# ── Public API ────────────────────────────────────────────────────────────────
+def _ingest_core(
+    pages: list[SourcePage],
+    source: str,
+    source_type: str,
+) -> dict:
+    """Chunk, embed, and index a list of SourcePages from any origin.
 
-def ingest_pdf(file_bytes: bytes, filename: str) -> dict:
-    """Parse a PDF, embed every text chunk, and store results in Azure AI Search.
-
-    This is the main entry point called by the /upload HTTP endpoint.
-    It runs synchronously; for large PDFs the caller should expect several
-    seconds of latency while embeddings are generated page by page.
+    This is the single pipeline shared by all source types. The caller is
+    responsible for extracting SourcePages; this function takes over from there.
 
     Args:
-        file_bytes: Raw bytes of the uploaded PDF file.
-        filename:   Original filename used as a metadata label and document key.
+        pages:       Text pages produced by any extractor.
+        source:      Human-readable source identifier stored in the index
+                     (filename, URL, blob path, etc.).
+        source_type: Format label stored in the index ("pdf", "web", etc.).
 
     Returns:
-        A summary dict with keys:
-            filename (str)  — echoed back from the argument.
-            pages    (int)  — total pages parsed from the PDF.
-            chunks   (int)  — total text chunks indexed (pages with no extractable
-                              text are skipped and contribute 0 chunks).
-
-    Raises:
-        pypdf.errors.PdfReadError:           If the file is not a valid PDF.
-        openai.AuthenticationError:          If the OpenAI API key is invalid.
-        azure.core.exceptions.HttpResponseError: If the Search upload fails.
+        Summary dict: source (str), source_type (str), pages (int), chunks (int).
     """
-    # Ensure the target index exists before we try to upload anything.
     ensure_index()
 
-    reader = PdfReader(io.BytesIO(file_bytes))
     openai_client = _openai()
     search_client = _search()
-
     docs: list[dict] = []
 
-    for page_num, page in enumerate(reader.pages):
-        # extract_text() can return None for image-only or malformed pages.
-        text = page.extract_text() or ""
-        if not text.strip():
-            continue  # Skip blank or image-only pages — nothing to embed.
+    for page in pages:
+        if not page.text.strip():
+            continue
 
-        chunks = _chunk(text)
+        chunks = _chunk(page.text)
         if not chunks:
             continue
 
-        # Embed all chunks from this page in one API call.
         embeddings = _embed(openai_client, chunks)
 
         for chunk_idx, (chunk, embedding) in enumerate(zip(chunks, embeddings)):
-            # Deterministic key: re-uploading the same file overwrites old chunks.
+            # Deterministic ID: re-ingesting the same source overwrites existing chunks.
             doc_id = hashlib.md5(
-                f"{filename}_{page_num}_{chunk_idx}".encode()
+                f"{source}_{page.page_number}_{chunk_idx}".encode()
             ).hexdigest()
-
             docs.append(
                 {
                     "id": doc_id,
                     "content": chunk,
-                    "filename": filename,
-                    "page_number": page_num + 1,   # Convert to 1-based for display.
+                    "source": source,
+                    "source_type": source_type,
+                    "page_number": page.page_number,
                     "chunk_index": chunk_idx,
                     "content_vector": embedding,
                 }
             )
 
     # Azure AI Search upload_documents accepts up to 1000 docs per call.
-    # We stay well under that with batches of 100 to leave headroom for
-    # large vector payloads (each 1536-float vector is ~6 KB serialised).
+    # Batches of 100 leave headroom for large vector payloads (~6 KB each).
     for i in range(0, len(docs), 100):
         search_client.upload_documents(docs[i : i + 100])
 
     return {
-        "filename": filename,
-        "pages": len(reader.pages),
+        "source": source,
+        "source_type": source_type,
+        "pages": len(pages),
         "chunks": len(docs),
     }
 
 
-def list_documents() -> list[str]:
-    """Return a sorted list of unique filenames currently in the search index.
+# ── Public ingestion functions ────────────────────────────────────────────────
 
-    Performs a wildcard search and deduplicates filenames client-side.
-    Returns an empty list (rather than raising) if the index does not yet
-    exist or if the search service is unreachable — this lets the UI render
-    an empty state gracefully on a fresh deployment.
+def ingest_file(file_bytes: bytes, filename: str) -> dict:
+    """Ingest any supported file format: PDF, DOCX, PPTX, XLSX, TXT, MD, or images.
+
+    Dispatches to the correct extractor based on file extension. Scanned PDFs
+    with no text layer automatically fall back to Azure Document Intelligence
+    if AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT and _KEY are configured.
+
+    Args:
+        file_bytes: Raw bytes of the uploaded file.
+        filename:   Original filename (used for type detection and as the
+                    source identifier stored in the index).
 
     Returns:
-        Alphabetically sorted list of PDF filenames that have been ingested.
+        Ingestion summary: source, source_type, pages, chunks.
+
+    Raises:
+        ValueError: If the file extension is unsupported.
+    """
+    pages, source_type = dispatch_bytes(
+        file_bytes,
+        filename,
+        di_endpoint=settings.azure_document_intelligence_endpoint,
+        di_key=settings.azure_document_intelligence_key,
+    )
+    return _ingest_core(pages, source=filename, source_type=source_type)
+
+
+def ingest_url(url: str) -> dict:
+    """Scrape a web page and ingest its text content.
+
+    The page is split into sections by top-level headings. Non-content
+    elements (nav, footer, scripts) are stripped before indexing.
+
+    Args:
+        url: HTTP/HTTPS URL to fetch and ingest.
+
+    Returns:
+        Ingestion summary: source (the URL), source_type ("web"), pages, chunks.
+    """
+    from .extractors.web import extract
+
+    pages = extract(url)
+    return _ingest_core(pages, source=url, source_type="web")
+
+
+def ingest_database(connection_string: str, query: str, label: str) -> dict:
+    """Run a SQL SELECT query and ingest the result rows.
+
+    Rows are formatted as "column: value" pairs and batched into pages.
+    The label is stored as the source identifier in the index — use something
+    descriptive like "postgres:sales_db/customers" or "monthly_report_rows".
+
+    Args:
+        connection_string: SQLAlchemy database URL.
+        query:             SQL SELECT statement to execute.
+        label:             Human-readable name for this data source.
+
+    Returns:
+        Ingestion summary: source (the label), source_type ("database"), pages, chunks.
+    """
+    from .extractors.database import extract
+
+    pages = extract(connection_string, query)
+    return _ingest_core(pages, source=label, source_type="database")
+
+
+def ingest_blob(container: str, blob_path: str) -> dict:
+    """Download a file from Azure Blob Storage and ingest it.
+
+    The Azure Storage connection string is read from settings
+    (AZURE_STORAGE_CONNECTION_STRING); it is not accepted in the request body.
+
+    Args:
+        container: Blob Storage container name.
+        blob_path: Full path to the blob (e.g. "reports/annual.pdf").
+
+    Returns:
+        Ingestion summary: source ("blob:container/path"), source_type, pages, chunks.
+
+    Raises:
+        RuntimeError: If AZURE_STORAGE_CONNECTION_STRING is not configured.
+    """
+    if not settings.azure_storage_connection_string:
+        raise RuntimeError(
+            "Blob ingestion requires AZURE_STORAGE_CONNECTION_STRING in .env"
+        )
+
+    from .extractors.blob import extract
+
+    pages, source_type = extract(
+        container=container,
+        blob_path=blob_path,
+        connection_string=settings.azure_storage_connection_string,
+        di_endpoint=settings.azure_document_intelligence_endpoint,
+        di_key=settings.azure_document_intelligence_key,
+    )
+    source = f"blob:{container}/{blob_path}"
+    return _ingest_core(pages, source=source, source_type=source_type)
+
+
+def ingest_sharepoint(site_url: str, file_path: str) -> dict:
+    """Download a file from SharePoint / OneDrive and ingest it.
+
+    Credentials are read from settings (AZURE_TENANT_ID, AZURE_CLIENT_ID,
+    AZURE_CLIENT_SECRET); they are not accepted in the request body.
+
+    Args:
+        site_url:  Full SharePoint site URL
+                   (e.g. https://contoso.sharepoint.com/sites/MyTeam).
+        file_path: Server-relative path within the Documents library
+                   (e.g. /Shared Documents/Reports/Q4.pdf).
+
+    Returns:
+        Ingestion summary: source ("sharepoint:site_url/file_path"), source_type, pages, chunks.
+
+    Raises:
+        RuntimeError: If SharePoint credentials are not configured.
+    """
+    if not all(
+        [
+            settings.azure_tenant_id,
+            settings.azure_client_id,
+            settings.azure_client_secret,
+        ]
+    ):
+        raise RuntimeError(
+            "SharePoint ingestion requires AZURE_TENANT_ID, AZURE_CLIENT_ID, "
+            "and AZURE_CLIENT_SECRET in .env"
+        )
+
+    from .extractors.sharepoint import extract
+
+    pages, source_type = extract(
+        site_url=site_url,
+        file_path=file_path,
+        tenant_id=settings.azure_tenant_id,
+        client_id=settings.azure_client_id,
+        client_secret=settings.azure_client_secret,
+        di_endpoint=settings.azure_document_intelligence_endpoint,
+        di_key=settings.azure_document_intelligence_key,
+    )
+    source = f"sharepoint:{site_url}{file_path}"
+    return _ingest_core(pages, source=source, source_type=source_type)
+
+
+# ── Index query helpers ───────────────────────────────────────────────────────
+
+def list_documents() -> list[dict]:
+    """Return metadata for all distinct sources currently in the index.
+
+    Returns:
+        Sorted list of dicts with keys: source (str), source_type (str).
+        Returns [] if the index doesn't exist yet or the search service
+        is unreachable (allows the UI to render an empty state gracefully).
     """
     try:
         results = _search().search(
             search_text="*",
-            select=["filename"],  # Only retrieve the filename field to minimise payload.
-            top=1000,             # Upper bound; adjust if expecting more than 1000 docs.
+            select=["source", "source_type"],
+            top=1000,
         )
-        return sorted({r["filename"] for r in results})
+        seen: dict[str, str] = {}
+        for r in results:
+            if r["source"] not in seen:
+                seen[r["source"]] = r.get("source_type", "unknown")
+        return [
+            {"source": s, "source_type": t} for s, t in sorted(seen.items())
+        ]
     except Exception:
         return []
 
 
-def delete_document(filename: str) -> int:
-    """Remove all chunks belonging to a given filename from the search index.
-
-    Searches for all chunks with a matching filename field and issues a batch
-    delete. This is the only safe way to remove a document — deleting by ID
-    would require knowing every chunk ID, which the caller doesn't have.
+def delete_document(source: str) -> int:
+    """Remove all index chunks belonging to the given source identifier.
 
     Args:
-        filename: Exact filename to remove (case-sensitive, must match what
-                  was passed to ingest_pdf).
+        source: Exact source string as returned by list_documents()
+                (e.g. "report.pdf", "https://...", "blob:container/path").
 
     Returns:
-        Number of chunks deleted. Returns 0 if the document was not found.
+        Number of chunks deleted. 0 means the source was not found.
     """
     client = _search()
-
-    # OData filter syntax requires single quotes to be escaped by doubling them.
-    safe = filename.replace("'", "''")
-
+    safe = source.replace("'", "''")  # Escape single quotes for OData filter.
     results = client.search(
         search_text="*",
-        filter=f"filename eq '{safe}'",
-        select=["id"],   # Only the key field is needed for the delete payload.
+        filter=f"source eq '{safe}'",
+        select=["id"],
         top=1000,
     )
-
     ids = [{"id": r["id"]} for r in results]
     if ids:
         client.delete_documents(ids)
-
     return len(ids)

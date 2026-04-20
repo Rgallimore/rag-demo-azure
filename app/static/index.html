@@ -18,53 +18,137 @@
 
     /* ── Sidebar ── */
     .sidebar {
-      width: 280px;
+      width: 300px;
       flex-shrink: 0;
       background: #1e293b;
       border-right: 1px solid #334155;
       display: flex;
       flex-direction: column;
-      padding: 20px 16px;
-      gap: 16px;
+      overflow: hidden;
     }
 
-    .sidebar h1 {
-      font-size: 1.1rem;
-      font-weight: 700;
-      color: #f1f5f9;
-      letter-spacing: -0.02em;
-    }
-
-    .sidebar h1 span { color: #3b82f6; }
-
-    /* Upload area */
-    .upload-zone {
-      border: 2px dashed #334155;
-      border-radius: 10px;
-      padding: 20px 12px;
-      text-align: center;
-      cursor: pointer;
-      transition: border-color 0.15s, background 0.15s;
+    .sidebar-header {
+      padding: 16px;
+      border-bottom: 1px solid #334155;
       flex-shrink: 0;
     }
 
+    .sidebar-header h1 {
+      font-size: 1rem;
+      font-weight: 700;
+      color: #f1f5f9;
+    }
+    .sidebar-header h1 span { color: #3b82f6; }
+
+    /* Source type tabs */
+    .source-tabs {
+      display: flex;
+      border-bottom: 1px solid #334155;
+      flex-shrink: 0;
+    }
+
+    .tab-btn {
+      flex: 1;
+      background: none;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: #64748b;
+      cursor: pointer;
+      font-size: 0.7rem;
+      font-weight: 600;
+      padding: 8px 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      transition: color 0.15s, border-color 0.15s;
+    }
+    .tab-btn:hover { color: #94a3b8; }
+    .tab-btn.active { color: #3b82f6; border-bottom-color: #3b82f6; }
+
+    /* Tab panels */
+    .tab-panels {
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+
+    .tab-panel { display: none; padding: 14px; }
+    .tab-panel.active { display: flex; flex-direction: column; gap: 10px; }
+
+    /* Form elements shared across panels */
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 0.7rem; font-weight: 600; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.05em; }
+
+    input[type="text"], input[type="url"], textarea.input-area-field {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      color: #e2e8f0;
+      font-family: inherit;
+      font-size: 0.8rem;
+      padding: 7px 10px;
+      outline: none;
+      transition: border-color 0.15s;
+      width: 100%;
+    }
+    input[type="text"]:focus,
+    input[type="url"]:focus,
+    textarea.input-area-field:focus { border-color: #3b82f6; }
+    input::placeholder, textarea::placeholder { color: #475569; }
+
+    textarea.input-area-field {
+      resize: vertical;
+      min-height: 60px;
+      max-height: 120px;
+      line-height: 1.4;
+    }
+
+    .ingest-btn {
+      background: #1d4ed8;
+      border: none;
+      border-radius: 6px;
+      color: #fff;
+      cursor: pointer;
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 8px 12px;
+      transition: background 0.15s;
+      width: 100%;
+    }
+    .ingest-btn:hover:not(:disabled) { background: #1e40af; }
+    .ingest-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    /* File upload zone */
+    .upload-zone {
+      border: 2px dashed #334155;
+      border-radius: 8px;
+      padding: 16px 10px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
     .upload-zone:hover, .upload-zone.drag-over {
       border-color: #3b82f6;
       background: rgba(59,130,246,0.06);
     }
-
-    .upload-zone svg { color: #64748b; margin-bottom: 8px; }
-    .upload-zone p { font-size: 0.8rem; color: #94a3b8; line-height: 1.4; }
+    .upload-zone svg { color: #64748b; margin-bottom: 6px; }
+    .upload-zone p { font-size: 0.75rem; color: #94a3b8; line-height: 1.4; }
     .upload-zone p strong { color: #cbd5e1; }
     .upload-zone input { display: none; }
 
+    .file-types {
+      font-size: 0.65rem;
+      color: #475569;
+      text-align: center;
+    }
+
     /* Progress bar */
     .progress-bar {
-      height: 4px;
+      height: 3px;
       background: #334155;
       border-radius: 2px;
       overflow: hidden;
       display: none;
+      margin: 0 14px;
+      flex-shrink: 0;
     }
     .progress-bar.active { display: block; }
     .progress-fill {
@@ -74,45 +158,83 @@
       transition: width 0.3s;
       animation: pulse-progress 1s ease-in-out infinite;
     }
-    @keyframes pulse-progress {
-      0%, 100% { opacity: 1; }
-      50% { opacity: 0.6; }
-    }
+    @keyframes pulse-progress { 0%,100%{opacity:1} 50%{opacity:.5} }
 
     /* Document list */
-    .doc-section { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
-    .doc-section-title { font-size: 0.7rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: #64748b; margin-bottom: 4px; }
+    .doc-section {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      padding: 12px 14px;
+      gap: 6px;
+      min-height: 0;
+    }
+
+    .doc-section-title {
+      font-size: 0.65rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #64748b;
+      margin-bottom: 2px;
+      flex-shrink: 0;
+    }
 
     .doc-item {
       display: flex;
       align-items: center;
       gap: 8px;
-      padding: 8px 10px;
-      border-radius: 8px;
+      padding: 7px 9px;
+      border-radius: 7px;
       background: #0f172a;
       border: 1px solid #1e293b;
-      font-size: 0.8rem;
-      color: #cbd5e1;
     }
 
-    .doc-item svg { flex-shrink: 0; color: #3b82f6; }
-    .doc-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .source-badge {
+      font-size: 0.6rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 2px 5px;
+      border-radius: 3px;
+      flex-shrink: 0;
+    }
+    .badge-pdf      { background: rgba(239,68,68,.15);  color: #fca5a5; }
+    .badge-docx     { background: rgba(59,130,246,.15); color: #93c5fd; }
+    .badge-pptx     { background: rgba(249,115,22,.15); color: #fdba74; }
+    .badge-xlsx     { background: rgba(34,197,94,.15);  color: #86efac; }
+    .badge-txt      { background: rgba(148,163,184,.15);color: #cbd5e1; }
+    .badge-web      { background: rgba(168,85,247,.15); color: #d8b4fe; }
+    .badge-database { background: rgba(234,179,8,.15);  color: #fde047; }
+    .badge-doc_intel{ background: rgba(14,165,233,.15); color: #7dd3fc; }
+    .badge-unknown  { background: rgba(100,116,139,.15);color: #94a3b8; }
+
+    .doc-name {
+      flex: 1;
+      font-size: 0.75rem;
+      color: #cbd5e1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
     .doc-delete {
       flex-shrink: 0;
       background: none;
       border: none;
-      color: #475569;
+      color: #334155;
       cursor: pointer;
       padding: 2px;
-      border-radius: 4px;
+      border-radius: 3px;
       display: flex;
       transition: color 0.15s;
     }
     .doc-delete:hover { color: #ef4444; }
 
-    .doc-empty { font-size: 0.8rem; color: #475569; text-align: center; padding: 16px 0; }
+    .doc-empty { font-size: 0.8rem; color: #475569; text-align: center; padding: 20px 0; }
 
-    /* ── Main chat ── */
+    /* ── Chat area ── */
     .chat-area {
       flex: 1;
       display: flex;
@@ -121,23 +243,18 @@
     }
 
     .chat-header {
-      padding: 16px 24px;
+      padding: 14px 24px;
       border-bottom: 1px solid #1e293b;
       display: flex;
       align-items: center;
       gap: 10px;
-      background: #0f172a;
     }
-    .chat-header h2 { font-size: 0.95rem; font-weight: 600; color: #f1f5f9; }
+    .chat-header h2 { font-size: 0.9rem; font-weight: 600; color: #f1f5f9; }
     .status-dot {
-      width: 8px; height: 8px;
-      border-radius: 50%;
-      background: #22c55e;
-      box-shadow: 0 0 6px #22c55e;
-      flex-shrink: 0;
+      width: 8px; height: 8px; border-radius: 50%;
+      background: #22c55e; box-shadow: 0 0 6px #22c55e; flex-shrink: 0;
     }
 
-    /* Messages */
     .messages {
       flex: 1;
       overflow-y: auto;
@@ -156,16 +273,14 @@
     .empty-state h3 { font-size: 1rem; color: #64748b; margin-bottom: 6px; }
     .empty-state p { font-size: 0.85rem; }
 
-    .message { display: flex; gap: 10px; max-width: 800px; }
+    .message { display: flex; gap: 10px; max-width: 820px; }
     .message.user { flex-direction: row-reverse; align-self: flex-end; }
     .message.assistant { align-self: flex-start; }
 
     .avatar {
-      width: 32px; height: 32px;
-      border-radius: 50%;
+      width: 30px; height: 30px; border-radius: 50%;
       display: flex; align-items: center; justify-content: center;
-      font-size: 0.75rem; font-weight: 700;
-      flex-shrink: 0;
+      font-size: 0.7rem; font-weight: 700; flex-shrink: 0;
     }
     .message.user .avatar { background: #3b82f6; color: #fff; }
     .message.assistant .avatar { background: #1e293b; color: #94a3b8; border: 1px solid #334155; }
@@ -175,37 +290,28 @@
       border-radius: 12px;
       font-size: 0.875rem;
       line-height: 1.6;
-      max-width: 680px;
+      max-width: 700px;
       word-break: break-word;
       white-space: pre-wrap;
     }
     .message.user .bubble { background: #1d4ed8; color: #fff; border-bottom-right-radius: 3px; }
-    .message.assistant .bubble {
-      background: #1e293b;
-      color: #e2e8f0;
-      border: 1px solid #334155;
-      border-bottom-left-radius: 3px;
-    }
+    .message.assistant .bubble { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; border-bottom-left-radius: 3px; }
 
-    .cursor::after {
-      content: "▋";
-      animation: blink 0.7s step-end infinite;
-    }
-    @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+    .cursor::after { content: "▋"; animation: blink .7s step-end infinite; }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+    .error-bubble { background: rgba(239,68,68,.1); border-color: rgba(239,68,68,.3); color: #fca5a5; }
 
-    .error-bubble { background: rgba(239,68,68,0.1); border-color: rgba(239,68,68,0.3); color: #fca5a5; }
-
-    /* Input */
-    .input-area {
-      padding: 16px 24px;
+    /* Input area */
+    .input-wrapper {
+      padding: 14px 24px 10px;
       border-top: 1px solid #1e293b;
-      background: #0f172a;
       display: flex;
-      gap: 10px;
-      align-items: flex-end;
+      flex-direction: column;
+      gap: 6px;
     }
+    .input-row { display: flex; gap: 10px; align-items: flex-end; }
 
-    textarea {
+    textarea#query {
       flex: 1;
       background: #1e293b;
       border: 1px solid #334155;
@@ -221,8 +327,8 @@
       outline: none;
       transition: border-color 0.15s;
     }
-    textarea:focus { border-color: #3b82f6; }
-    textarea::placeholder { color: #475569; }
+    textarea#query:focus { border-color: #3b82f6; }
+    textarea#query::placeholder { color: #475569; }
 
     #send-btn {
       background: #3b82f6;
@@ -243,134 +349,332 @@
     #send-btn:hover:not(:disabled) { background: #2563eb; }
     #send-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
-    .input-hint { font-size: 0.7rem; color: #334155; margin-top: 6px; text-align: right; }
+    .input-hint { font-size: 0.68rem; color: #334155; text-align: right; }
 
     /* Toast */
     .toast {
-      position: fixed;
-      bottom: 24px;
-      right: 24px;
-      padding: 10px 16px;
-      border-radius: 8px;
-      font-size: 0.85rem;
-      font-weight: 500;
-      z-index: 1000;
-      transform: translateY(80px);
-      opacity: 0;
-      transition: all 0.25s;
+      position: fixed; bottom: 24px; right: 24px;
+      padding: 10px 16px; border-radius: 8px; font-size: 0.85rem; font-weight: 500;
+      z-index: 1000; transform: translateY(80px); opacity: 0; transition: all .25s;
     }
     .toast.show { transform: translateY(0); opacity: 1; }
     .toast.success { background: #166534; color: #bbf7d0; border: 1px solid #15803d; }
-    .toast.error { background: #7f1d1d; color: #fca5a5; border: 1px solid #b91c1c; }
+    .toast.error   { background: #7f1d1d; color: #fca5a5; border: 1px solid #b91c1c; }
 
-    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar { width: 5px; }
     ::-webkit-scrollbar-track { background: transparent; }
     ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
   </style>
 </head>
 <body>
 
-<!-- Sidebar -->
+<!-- ── Sidebar ── -->
 <aside class="sidebar">
-  <h1>RAG <span>Chatbot</span></h1>
-
-  <div class="upload-zone" id="upload-zone">
-    <input type="file" id="file-input" accept=".pdf" />
-    <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-      <polyline points="17 8 12 3 7 8"/>
-      <line x1="12" y1="3" x2="12" y2="15"/>
-    </svg>
-    <p><strong>Upload a PDF</strong><br/>drag & drop or click to browse</p>
+  <div class="sidebar-header">
+    <h1>RAG <span>Chatbot</span></h1>
   </div>
 
+  <!-- Source type tabs -->
+  <div class="source-tabs">
+    <button class="tab-btn active" data-tab="file">File</button>
+    <button class="tab-btn" data-tab="web">Web</button>
+    <button class="tab-btn" data-tab="db">SQL</button>
+    <button class="tab-btn" data-tab="blob">Blob</button>
+    <button class="tab-btn" data-tab="sp">SP</button>
+  </div>
+
+  <!-- Tab panels -->
+  <div class="tab-panels">
+
+    <!-- File upload -->
+    <div class="tab-panel active" id="panel-file">
+      <div class="upload-zone" id="upload-zone">
+        <input type="file" id="file-input"
+          accept=".pdf,.docx,.pptx,.xlsx,.txt,.md,.csv,.jpg,.jpeg,.png,.tiff,.bmp,.webp" />
+        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"
+          fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+        </svg>
+        <p><strong>Upload a file</strong><br/>drag & drop or click</p>
+      </div>
+      <div class="file-types">PDF · DOCX · PPTX · XLSX · TXT · MD · CSV · JPG · PNG · TIFF</div>
+    </div>
+
+    <!-- Web URL -->
+    <div class="tab-panel" id="panel-web">
+      <div class="field">
+        <label>Page URL</label>
+        <input type="url" id="web-url" placeholder="https://example.com/page" />
+      </div>
+      <button class="ingest-btn" id="web-btn">Ingest URL</button>
+    </div>
+
+    <!-- SQL database -->
+    <div class="tab-panel" id="panel-db">
+      <div class="field">
+        <label>Label</label>
+        <input type="text" id="db-label" placeholder="e.g. crm_db/customers" />
+      </div>
+      <div class="field">
+        <label>Connection String</label>
+        <input type="text" id="db-conn" placeholder="postgresql+psycopg2://user:pass@host/db" />
+      </div>
+      <div class="field">
+        <label>SQL Query</label>
+        <textarea class="input-area-field" id="db-query" placeholder="SELECT * FROM table LIMIT 500"></textarea>
+      </div>
+      <button class="ingest-btn" id="db-btn">Run &amp; Ingest</button>
+    </div>
+
+    <!-- Azure Blob -->
+    <div class="tab-panel" id="panel-blob">
+      <div class="field">
+        <label>Container</label>
+        <input type="text" id="blob-container" placeholder="my-container" />
+      </div>
+      <div class="field">
+        <label>Blob Path</label>
+        <input type="text" id="blob-path" placeholder="reports/annual.pdf" />
+      </div>
+      <button class="ingest-btn" id="blob-btn">Ingest from Blob</button>
+    </div>
+
+    <!-- SharePoint -->
+    <div class="tab-panel" id="panel-sp">
+      <div class="field">
+        <label>Site URL</label>
+        <input type="url" id="sp-site" placeholder="https://contoso.sharepoint.com/sites/Team" />
+      </div>
+      <div class="field">
+        <label>File Path</label>
+        <input type="text" id="sp-path" placeholder="/Shared Documents/Report.pdf" />
+      </div>
+      <button class="ingest-btn" id="sp-btn">Ingest from SharePoint</button>
+    </div>
+
+  </div><!-- /.tab-panels -->
+
+  <!-- Progress bar (shown during any ingest operation) -->
   <div class="progress-bar" id="progress-bar">
     <div class="progress-fill" id="progress-fill"></div>
   </div>
 
+  <!-- Indexed sources list -->
   <div class="doc-section">
-    <div class="doc-section-title">Uploaded Documents</div>
+    <div class="doc-section-title">Indexed Sources</div>
     <div id="doc-list"></div>
   </div>
 </aside>
 
-<!-- Chat -->
+<!-- ── Chat area ── -->
 <section class="chat-area">
   <header class="chat-header">
     <div class="status-dot"></div>
-    <h2>Ask questions about your documents</h2>
+    <h2>Ask questions about your indexed sources</h2>
   </header>
 
   <div class="messages" id="messages">
     <div class="empty-state" id="empty-state">
-      <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
+      <svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 24 24"
+        fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
         <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
       </svg>
       <h3>No conversation yet</h3>
-      <p>Upload a PDF and start asking questions.</p>
+      <p>Add a source on the left, then start asking questions.</p>
     </div>
   </div>
 
-  <div class="input-area">
-    <textarea id="query" placeholder="Ask a question about your documents…" rows="1"></textarea>
-    <button id="send-btn" disabled>
-      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-        <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
-      </svg>
-      Send
-    </button>
+  <div class="input-wrapper">
+    <div class="input-row">
+      <textarea id="query" placeholder="Ask a question about your indexed sources…" rows="1"></textarea>
+      <button id="send-btn" disabled>
+        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24"
+          fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
+        </svg>
+        Send
+      </button>
+    </div>
+    <div class="input-hint">Ctrl + Enter to send</div>
   </div>
-  <div class="input-hint">Ctrl + Enter to send</div>
 </section>
 
 <div class="toast" id="toast"></div>
 
 <script>
-  const messagesEl = document.getElementById('messages');
-  const emptyState = document.getElementById('empty-state');
-  const queryEl = document.getElementById('query');
-  const sendBtn = document.getElementById('send-btn');
-  const docList = document.getElementById('doc-list');
-  const uploadZone = document.getElementById('upload-zone');
-  const fileInput = document.getElementById('file-input');
+  // ── DOM refs ──────────────────────────────────────────────────────────────
+  const messagesEl  = document.getElementById('messages');
+  const emptyState  = document.getElementById('empty-state');
+  const queryEl     = document.getElementById('query');
+  const sendBtn     = document.getElementById('send-btn');
+  const docList     = document.getElementById('doc-list');
+  const uploadZone  = document.getElementById('upload-zone');
+  const fileInput   = document.getElementById('file-input');
   const progressBar = document.getElementById('progress-bar');
-  const progressFill = document.getElementById('progress-fill');
-  const toast = document.getElementById('toast');
+  const progressFill= document.getElementById('progress-fill');
+  const toast       = document.getElementById('toast');
 
   let history = [];
   let isStreaming = false;
 
-  // ── Toast ──
+  // ── Toast ─────────────────────────────────────────────────────────────────
   function showToast(msg, type = 'success') {
     toast.textContent = msg;
     toast.className = `toast ${type} show`;
-    setTimeout(() => { toast.classList.remove('show'); }, 3000);
+    setTimeout(() => toast.classList.remove('show'), 3500);
   }
 
-  // ── Documents ──
+  // ── Source type tabs ──────────────────────────────────────────────────────
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('panel-' + btn.dataset.tab).classList.add('active');
+    });
+  });
+
+  // ── Progress bar helpers ──────────────────────────────────────────────────
+  function startProgress() {
+    progressBar.classList.add('active');
+    progressFill.style.width = '40%';
+  }
+  function finishProgress() {
+    progressFill.style.width = '100%';
+    setTimeout(() => {
+      progressBar.classList.remove('active');
+      progressFill.style.width = '0%';
+    }, 500);
+  }
+
+  // ── Generic ingest helper (used by all non-file source types) ─────────────
+  async function ingestJson(url, body, btn) {
+    btn.disabled = true;
+    startProgress();
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      finishProgress();
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.detail || 'Ingest failed');
+      }
+      const data = await res.json();
+      showToast(`✓ "${data.source}" — ${data.chunks} chunks from ${data.pages} pages.`);
+      loadDocuments();
+    } catch (e) {
+      finishProgress();
+      showToast(e.message, 'error');
+    } finally {
+      btn.disabled = false;
+      updateSendBtn();
+    }
+  }
+
+  // ── File upload ───────────────────────────────────────────────────────────
+  uploadZone.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', () => { if (fileInput.files[0]) uploadFile(fileInput.files[0]); });
+  uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('drag-over'); });
+  uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag-over'));
+  uploadZone.addEventListener('drop', e => {
+    e.preventDefault();
+    uploadZone.classList.remove('drag-over');
+    const f = e.dataTransfer.files[0];
+    if (f) uploadFile(f); else showToast('No file detected.', 'error');
+  });
+
+  async function uploadFile(file) {
+    startProgress();
+    const form = new FormData();
+    form.append('file', file);
+    try {
+      const res = await fetch('/ingest/file', { method: 'POST', body: form });
+      finishProgress();
+      if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Upload failed'); }
+      const data = await res.json();
+      showToast(`✓ "${data.source}" — ${data.chunks} chunks from ${data.pages} pages.`);
+      loadDocuments();
+      fileInput.value = '';
+      updateSendBtn();
+    } catch (e) {
+      finishProgress();
+      showToast(e.message, 'error');
+    }
+  }
+
+  // ── Web URL ingest ────────────────────────────────────────────────────────
+  document.getElementById('web-btn').addEventListener('click', () => {
+    const url = document.getElementById('web-url').value.trim();
+    if (!url) return showToast('Please enter a URL.', 'error');
+    ingestJson('/ingest/url', { url }, document.getElementById('web-btn'));
+  });
+
+  // ── SQL database ingest ───────────────────────────────────────────────────
+  document.getElementById('db-btn').addEventListener('click', () => {
+    const label = document.getElementById('db-label').value.trim();
+    const conn  = document.getElementById('db-conn').value.trim();
+    const query = document.getElementById('db-query').value.trim();
+    if (!label || !conn || !query) return showToast('Fill in all database fields.', 'error');
+    ingestJson('/ingest/database', { connection_string: conn, query, label },
+               document.getElementById('db-btn'));
+  });
+
+  // ── Azure Blob ingest ─────────────────────────────────────────────────────
+  document.getElementById('blob-btn').addEventListener('click', () => {
+    const container = document.getElementById('blob-container').value.trim();
+    const blob_path = document.getElementById('blob-path').value.trim();
+    if (!container || !blob_path) return showToast('Fill in container and blob path.', 'error');
+    ingestJson('/ingest/blob', { container, blob_path },
+               document.getElementById('blob-btn'));
+  });
+
+  // ── SharePoint ingest ─────────────────────────────────────────────────────
+  document.getElementById('sp-btn').addEventListener('click', () => {
+    const site_url  = document.getElementById('sp-site').value.trim();
+    const file_path = document.getElementById('sp-path').value.trim();
+    if (!site_url || !file_path) return showToast('Fill in site URL and file path.', 'error');
+    ingestJson('/ingest/sharepoint', { site_url, file_path },
+               document.getElementById('sp-btn'));
+  });
+
+  // ── Document list ─────────────────────────────────────────────────────────
   async function loadDocuments() {
     try {
-      const res = await fetch('/documents');
+      const res  = await fetch('/documents');
       const data = await res.json();
-      renderDocList(data.documents);
+      renderDocList(data.documents || []);
     } catch { renderDocList([]); }
+  }
+
+  function badgeClass(type) {
+    const map = {pdf:'pdf', docx:'docx', pptx:'pptx', xlsx:'xlsx', txt:'txt',
+                 web:'web', database:'database', doc_intel:'doc_intel'};
+    return 'badge-' + (map[type] || 'unknown');
+  }
+  function badgeLabel(type) {
+    const map = {pdf:'PDF', docx:'DOCX', pptx:'PPTX', xlsx:'XLSX', txt:'TXT',
+                 web:'WEB', database:'SQL', doc_intel:'SCAN'};
+    return map[type] || type.toUpperCase();
   }
 
   function renderDocList(docs) {
     if (!docs.length) {
-      docList.innerHTML = '<div class="doc-empty">No documents yet</div>';
+      docList.innerHTML = '<div class="doc-empty">No sources indexed yet</div>';
       return;
     }
-    docList.innerHTML = docs.map(name => `
+    docList.innerHTML = docs.map(d => `
       <div class="doc-item">
-        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-          <polyline points="14 2 14 8 20 8"/>
-        </svg>
-        <span class="doc-name" title="${escHtml(name)}">${escHtml(name)}</span>
-        <button class="doc-delete" onclick="deleteDoc('${escHtml(name)}')" title="Remove">
-          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+        <span class="source-badge ${escHtml(badgeClass(d.source_type))}">${escHtml(badgeLabel(d.source_type))}</span>
+        <span class="doc-name" title="${escHtml(d.source)}">${escHtml(d.source)}</span>
+        <button class="doc-delete" onclick="deleteDoc('${escHtml(d.source)}')" title="Remove">
+          <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24"
+            fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="3 6 5 6 21 6"/>
+            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
             <path d="M10 11v6"/><path d="M14 11v6"/>
           </svg>
         </button>
@@ -378,83 +682,34 @@
     `).join('');
   }
 
-  async function deleteDoc(filename) {
-    if (!confirm(`Remove "${filename}" from the index?`)) return;
-    await fetch(`/documents/${encodeURIComponent(filename)}`, { method: 'DELETE' });
-    showToast('Document removed.');
+  async function deleteDoc(source) {
+    if (!confirm(`Remove "${source}" from the index?`)) return;
+    await fetch(`/documents/${encodeURIComponent(source)}`, { method: 'DELETE' });
+    showToast('Source removed.');
     loadDocuments();
   }
 
-  // ── Upload ──
-  uploadZone.addEventListener('click', () => fileInput.click());
-  fileInput.addEventListener('change', () => { if (fileInput.files[0]) uploadFile(fileInput.files[0]); });
-
-  uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('drag-over'); });
-  uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag-over'));
-  uploadZone.addEventListener('drop', e => {
-    e.preventDefault();
-    uploadZone.classList.remove('drag-over');
-    const file = e.dataTransfer.files[0];
-    if (file && file.name.endsWith('.pdf')) uploadFile(file);
-    else showToast('Please drop a PDF file.', 'error');
-  });
-
-  async function uploadFile(file) {
-    progressBar.classList.add('active');
-    progressFill.style.width = '30%';
-
-    const form = new FormData();
-    form.append('file', file);
-
-    try {
-      progressFill.style.width = '70%';
-      const res = await fetch('/upload', { method: 'POST', body: form });
-      progressFill.style.width = '100%';
-
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.detail || 'Upload failed');
-      }
-
-      const data = await res.json();
-      showToast(`✓ "${data.filename}" ingested — ${data.chunks} chunks across ${data.pages} pages.`);
-      loadDocuments();
-      fileInput.value = '';
-      updateSendBtn();
-    } catch (e) {
-      showToast(e.message, 'error');
-    } finally {
-      setTimeout(() => {
-        progressBar.classList.remove('active');
-        progressFill.style.width = '0%';
-      }, 600);
-    }
-  }
-
-  // ── Chat ──
+  // ── Chat ──────────────────────────────────────────────────────────────────
   function escHtml(str) {
-    return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    return String(str)
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+      .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   }
 
   function addMessage(role, text, streaming = false) {
     emptyState.style.display = 'none';
-
-    const wrap = document.createElement('div');
+    const wrap   = document.createElement('div');
     wrap.className = `message ${role}`;
-
-    const av = document.createElement('div');
+    const av     = document.createElement('div');
     av.className = 'avatar';
     av.textContent = role === 'user' ? 'You' : 'AI';
-
     const bubble = document.createElement('div');
     bubble.className = 'bubble' + (streaming ? ' cursor' : '');
     bubble.textContent = text;
-
     wrap.appendChild(av);
     wrap.appendChild(bubble);
     messagesEl.appendChild(wrap);
     messagesEl.scrollTop = messagesEl.scrollHeight;
-
     return bubble;
   }
 
@@ -470,8 +725,7 @@
 
   queryEl.addEventListener('keydown', e => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !sendBtn.disabled) {
-      e.preventDefault();
-      sendMessage();
+      e.preventDefault(); sendMessage();
     }
   });
 
@@ -497,18 +751,16 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ messages: history, query }),
       });
-
       if (!res.ok) throw new Error('Chat request failed');
 
-      const reader = res.body.getReader();
+      const reader  = res.body.getReader();
       const decoder = new TextDecoder();
-      let fullText = '';
-      let buffer = '';
+      let fullText  = '';
+      let buffer    = '';
 
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-
         buffer += decoder.decode(value, { stream: true });
         const lines = buffer.split('\n');
         buffer = lines.pop();
@@ -517,7 +769,6 @@
           if (!line.startsWith('data: ')) continue;
           const payload = line.slice(6).trim();
           if (payload === '[DONE]') break;
-
           const parsed = JSON.parse(payload);
           if (parsed.error) throw new Error(parsed.error);
           if (parsed.token) {
@@ -530,7 +781,6 @@
 
       bubble.classList.remove('cursor');
       history.push({ role: 'assistant', content: fullText });
-
     } catch (e) {
       bubble.classList.remove('cursor');
       bubble.classList.add('error-bubble');
