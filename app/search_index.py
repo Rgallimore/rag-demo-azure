@@ -125,6 +125,16 @@ def ensure_index() -> None:
 
         SimpleField(name="chunk_index", type=SearchFieldDataType.Int32),
 
+        # allowed_roles: list of role strings that may retrieve this chunk.
+        # e.g. ["public"] or ["admin", "hr"]
+        # Filtered at query time via OData any() so restricted chunks are
+        # never returned to unauthorised callers.
+        SimpleField(
+            name="allowed_roles",
+            type=SearchFieldDataType.Collection(SearchFieldDataType.String),
+            filterable=True,
+        ),
+
         SearchField(
             name="content_vector",
             type=SearchFieldDataType.Collection(SearchFieldDataType.Single),

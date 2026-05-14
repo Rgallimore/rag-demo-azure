@@ -23,7 +23,7 @@ GET /documents returns:
 import json
 from pathlib import Path
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -66,11 +66,13 @@ class ChatRequest(BaseModel):
     """Body for POST /chat."""
     messages: list[dict]
     query: str
+    roles: list[str] = ["public"]
 
 
 class UrlRequest(BaseModel):
     """Body for POST /ingest/url."""
     url: str
+    allowed_roles: list[str] = ["public"]
 
 
 class DatabaseRequest(BaseModel):
@@ -85,6 +87,7 @@ class DatabaseRequest(BaseModel):
     connection_string: str
     query: str
     label: str
+    allowed_roles: list[str] = ["public"]
 
 
 class BlobRequest(BaseModel):
@@ -95,6 +98,7 @@ class BlobRequest(BaseModel):
     """
     container: str
     blob_path: str
+    allowed_roles: list[str] = ["public"]
 
 
 class SharePointRequest(BaseModel):
@@ -111,6 +115,7 @@ class SharePointRequest(BaseModel):
     """
     site_url: str
     file_path: str
+    allowed_roles: list[str] = ["public"]
 
 
 # ── Routes ────────────────────────────────────────────────────────────────────
@@ -122,7 +127,10 @@ async def root():
 
 
 @app.post("/ingest/file", summary="Ingest an uploaded file")
-async def ingest_file_endpoint(file: UploadFile = File(...)):
+async def ingest_file_endpoint(
+    file: UploadFile = File(...),
+    allowed_roles: str = Form(default="public"),
+):
     """Accept a file upload and run the ingestion pipeline.
 
     Supported formats: PDF, DOCX, PPTX, XLSX, TXT, MD, CSV,
@@ -142,8 +150,9 @@ async def ingest_file_endpoint(file: UploadFile = File(...)):
     if len(contents) > 50 * 1024 * 1024:
         raise HTTPException(status_code=400, detail="File too large (max 50 MB).")
 
+    roles = [r.strip() for r in allowed_roles.split(",") if r.strip()]
     try:
-        return ingest_file(contents, file.filename)
+        return ingest_file(contents, file.filename, allowed_roles=roles or ["public"])
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -152,7 +161,7 @@ async def ingest_file_endpoint(file: UploadFile = File(...)):
 async def ingest_url_endpoint(req: UrlRequest):
     """Fetch a URL and ingest its text content."""
     try:
-        return ingest_url(req.url)
+        return ingest_url(req.url, allowed_roles=req.allowed_roles)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -161,7 +170,7 @@ async def ingest_url_endpoint(req: UrlRequest):
 async def ingest_database_endpoint(req: DatabaseRequest):
     """Execute a SQL SELECT query and ingest the result rows."""
     try:
-        return ingest_database(req.connection_string, req.query, req.label)
+        return ingest_database(req.connection_string, req.query, req.label, allowed_roles=req.allowed_roles)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -173,7 +182,7 @@ async def ingest_blob_endpoint(req: BlobRequest):
     Requires AZURE_STORAGE_CONNECTION_STRING to be set in the server's .env.
     """
     try:
-        return ingest_blob(req.container, req.blob_path)
+        return ingest_blob(req.container, req.blob_path, allowed_roles=req.allowed_roles)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -185,7 +194,7 @@ async def ingest_sharepoint_endpoint(req: SharePointRequest):
     Requires AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET in .env.
     """
     try:
-        return ingest_sharepoint(req.site_url, req.file_path)
+        return ingest_sharepoint(req.site_url, req.file_path, allowed_roles=req.allowed_roles)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -222,7 +231,7 @@ async def chat(request: ChatRequest):
     """
     def generate():
         try:
-            for token in stream_chat(request.messages, request.query):
+            for token in stream_chat(request.messages, request.query, user_roles=request.roles):
                 yield f"data: {json.dumps({'token': token})}\n\n"
         except Exception as e:
             yield f"data: {json.dumps({'error': str(e)})}\n\n"

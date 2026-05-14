@@ -83,6 +83,7 @@ def _ingest_core(
     pages: list[SourcePage],
     source: str,
     source_type: str,
+    allowed_roles: list[str] | None = None,
 ) -> dict:
     """Chunk, embed, and index a list of SourcePages from any origin.
 
@@ -91,14 +92,17 @@ def _ingest_core(
 
     Args:
         pages:       Text pages produced by any extractor.
-        source:      Human-readable source identifier stored in the index
-                     (filename, URL, blob path, etc.).
-        source_type: Format label stored in the index ("pdf", "web", etc.).
+        source:        Human-readable source identifier stored in the index
+                       (filename, URL, blob path, etc.).
+        source_type:   Format label stored in the index ("pdf", "web", etc.).
+        allowed_roles: Roles permitted to retrieve chunks from this source.
+                       Defaults to ["public"] when omitted.
 
     Returns:
         Summary dict: source (str), source_type (str), pages (int), chunks (int).
     """
     ensure_index()
+    roles = allowed_roles if allowed_roles else ["public"]
 
     openai_client = _openai()
     search_client = _search()
@@ -128,6 +132,7 @@ def _ingest_core(
                     "page_number": page.page_number,
                     "chunk_index": chunk_idx,
                     "content_vector": embedding,
+                    "allowed_roles": roles,
                 }
             )
 
@@ -146,7 +151,7 @@ def _ingest_core(
 
 # ── Public ingestion functions ────────────────────────────────────────────────
 
-def ingest_file(file_bytes: bytes, filename: str) -> dict:
+def ingest_file(file_bytes: bytes, filename: str, allowed_roles: list[str] | None = None) -> dict:
     """Ingest any supported file format: PDF, DOCX, PPTX, XLSX, TXT, MD, or images.
 
     Dispatches to the correct extractor based on file extension. Scanned PDFs
@@ -170,10 +175,10 @@ def ingest_file(file_bytes: bytes, filename: str) -> dict:
         di_endpoint=settings.azure_document_intelligence_endpoint,
         di_key=settings.azure_document_intelligence_key,
     )
-    return _ingest_core(pages, source=filename, source_type=source_type)
+    return _ingest_core(pages, source=filename, source_type=source_type, allowed_roles=allowed_roles)
 
 
-def ingest_url(url: str) -> dict:
+def ingest_url(url: str, allowed_roles: list[str] | None = None) -> dict:
     """Scrape a web page and ingest its text content.
 
     The page is split into sections by top-level headings. Non-content
@@ -188,10 +193,10 @@ def ingest_url(url: str) -> dict:
     from .extractors.web import extract
 
     pages = extract(url)
-    return _ingest_core(pages, source=url, source_type="web")
+    return _ingest_core(pages, source=url, source_type="web", allowed_roles=allowed_roles)
 
 
-def ingest_database(connection_string: str, query: str, label: str) -> dict:
+def ingest_database(connection_string: str, query: str, label: str, allowed_roles: list[str] | None = None) -> dict:
     """Run a SQL SELECT query and ingest the result rows.
 
     Rows are formatted as "column: value" pairs and batched into pages.
@@ -209,10 +214,10 @@ def ingest_database(connection_string: str, query: str, label: str) -> dict:
     from .extractors.database import extract
 
     pages = extract(connection_string, query)
-    return _ingest_core(pages, source=label, source_type="database")
+    return _ingest_core(pages, source=label, source_type="database", allowed_roles=allowed_roles)
 
 
-def ingest_blob(container: str, blob_path: str) -> dict:
+def ingest_blob(container: str, blob_path: str, allowed_roles: list[str] | None = None) -> dict:
     """Download a file from Azure Blob Storage and ingest it.
 
     The Azure Storage connection string is read from settings
@@ -243,10 +248,10 @@ def ingest_blob(container: str, blob_path: str) -> dict:
         di_key=settings.azure_document_intelligence_key,
     )
     source = f"blob:{container}/{blob_path}"
-    return _ingest_core(pages, source=source, source_type=source_type)
+    return _ingest_core(pages, source=source, source_type=source_type, allowed_roles=allowed_roles)
 
 
-def ingest_sharepoint(site_url: str, file_path: str) -> dict:
+def ingest_sharepoint(site_url: str, file_path: str, allowed_roles: list[str] | None = None) -> dict:
     """Download a file from SharePoint / OneDrive and ingest it.
 
     Credentials are read from settings (AZURE_TENANT_ID, AZURE_CLIENT_ID,
@@ -288,7 +293,7 @@ def ingest_sharepoint(site_url: str, file_path: str) -> dict:
         di_key=settings.azure_document_intelligence_key,
     )
     source = f"sharepoint:{site_url}{file_path}"
-    return _ingest_core(pages, source=source, source_type=source_type)
+    return _ingest_core(pages, source=source, source_type=source_type, allowed_roles=allowed_roles)
 
 
 # ── Index query helpers ───────────────────────────────────────────────────────

@@ -51,12 +51,26 @@ def _search() -> SearchClient:
     )
 
 
-def _retrieve(query: str, top_k: int = 5) -> list[dict]:
-    """Embed the query and run a vector search to find the most relevant chunks.
+def _build_role_filter(user_roles: list[str]) -> str:
+    """Build an OData filter that matches chunks whose allowed_roles overlap with user_roles.
+
+    Azure AI Search Collection(String) fields use the any() lambda operator.
+    Example output for ["public", "admin"]:
+        allowed_roles/any(r: r eq 'public' or r eq 'admin')
+    """
+    escaped = [r.replace("'", "''") for r in user_roles]
+    conditions = " or ".join(f"r eq '{r}'" for r in escaped)
+    return f"allowed_roles/any(r: {conditions})"
+
+
+def _retrieve(query: str, user_roles: list[str], top_k: int = 5) -> list[dict]:
+    """Embed the query and run a role-filtered vector search.
 
     Args:
-        query: User's natural-language question.
-        top_k: Number of chunks to retrieve.
+        query:      User's natural-language question.
+        user_roles: Roles the caller holds — only chunks whose allowed_roles
+                    intersect this list are returned.
+        top_k:      Number of chunks to retrieve.
 
     Returns:
         List of dicts with keys: content, source, source_type, page_number.
@@ -78,6 +92,7 @@ def _retrieve(query: str, top_k: int = 5) -> list[dict]:
                 fields="content_vector",
             )
         ],
+        filter=_build_role_filter(user_roles),
         select=["content", "source", "source_type", "page_number"],
         top=top_k,
     )
@@ -110,7 +125,7 @@ def _build_context(chunks: list[dict]) -> str:
     return "\n\n---\n\n".join(parts)
 
 
-def stream_chat(history: list[dict], query: str) -> Generator[str, None, None]:
+def stream_chat(history: list[dict], query: str, user_roles: list[str] | None = None) -> Generator[str, None, None]:
     """Run the full RAG pipeline and stream GPT-4o's response token by token.
 
     Args:
@@ -122,7 +137,8 @@ def stream_chat(history: list[dict], query: str) -> Generator[str, None, None]:
     Yields:
         String tokens from the GPT-4o streaming response, in order.
     """
-    chunks = _retrieve(query)
+    roles = user_roles if user_roles else ["public"]
+    chunks = _retrieve(query, user_roles=roles)
     context = _build_context(chunks)
 
     # Rebuild the last user message with retrieved context prepended.
